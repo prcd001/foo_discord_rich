@@ -32,6 +32,18 @@ struct ArtData
 namespace
 {
 
+qwr::u8string TrimWhitespace( qwr::u8string_view str )
+{
+    constexpr qwr::u8string_view kWhitespace = " \t\r\n";
+    const auto first = str.find_first_not_of( kWhitespace );
+    if ( first == qwr::u8string_view::npos )
+    {
+        return {};
+    }
+    const auto last = str.find_last_not_of( kWhitespace );
+    return qwr::u8string{ str.substr( first, last - first + 1 ) };
+}
+
 const qwr::u8string& GetTempImageFilePathTemplate()
 {
     static const qwr::u8string tmpImagePath{ ( drp::path::ImageDir() / "tmp_image." ).u8string() };
@@ -136,13 +148,19 @@ qwr::u8string SaveArtToFile( const album_art_data_ptr& pArtData, abort_callback&
     const auto imagePath = GetTempImageFilePathTemplate() + fileExtOpt.value_or( "jpg" );
     try
     {
+        std::filesystem::create_directories( drp::path::ImageDir() );
+
         service_ptr_t<file> file_ptr;
         filesystem::g_open_write_new( file_ptr, imagePath.c_str(), aborter );
         file_ptr->write( pArtData->get_ptr(), pArtData->get_size(), aborter );
     }
+    catch ( const std::filesystem::filesystem_error& e )
+    {
+        throw qwr::QwrException( "Failed to create temporary image directory: {}", e.what() );
+    }
     catch ( const pfc::exception& e )
     {
-        throw qwr::QwrException( "Failed to save temporary image file: ", e.what() );
+        throw qwr::QwrException( "Failed to save temporary image file: {}", e.what() );
     }
 
     return imagePath;
@@ -201,7 +219,10 @@ std::optional<qwr::u8string> UploadArt( const metadb_handle_ptr& handle, const q
             errorOpt.value_or( "" ) );
         qwr::QwrException::ExpectTrue( outputOpt.has_value(), "Uploader process didn't write anything to stdout" );
 
-        return *outputOpt;
+        auto trimmedOutput = TrimWhitespace( *outputOpt );
+        qwr::QwrException::ExpectTrue( !trimmedOutput.empty(), "Uploader process wrote only whitespace to stdout" );
+
+        return trimmedOutput;
     }();
     if ( config::advanced::logUploaderOutput )
     {

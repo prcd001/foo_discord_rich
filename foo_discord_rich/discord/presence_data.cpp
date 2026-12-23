@@ -78,6 +78,7 @@ bool PresenceData::operator==( const PresenceData& other )
            && areStringsSame( presence.smallImageText, other.presence.smallImageText )
            && presence.startTimestamp == other.presence.startTimestamp
            && presence.endTimestamp == other.presence.endTimestamp
+           && presence.statusDisplayType == other.presence.statusDisplayType
            && trackLength == other.trackLength;
 }
 
